@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { LogOut, Loader2, Languages } from 'lucide-react';
 import { useFamilyHealth } from './hooks/useFamilyHealth';
 import { AppMode } from './types/health';
@@ -216,7 +216,7 @@ function AiimsHospitalShell() {
 
       {/* Quiet Footer */}
       <footer className="border-t border-slate-200 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#4B6063]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-24 sm:py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#4B6063]">
           <span>© 2026 AIIMS HOSPITAL · निजी परिवार स्वास्थ्य ट्रैकर (आधिकारिक AIIMS ऐप नहीं)</span>
           <span>{t('encryptedNote')}</span>
         </div>
