@@ -254,26 +254,47 @@ export const VoiceCompanion: React.FC<VoiceCompanionProps> = ({
       }
     }
 
-    // 3. Appointment intent
-    if (/(अपॉइंटमेंट|डॉक्टर|चेकअप|मिलने|appointment|doctor)/.test(q)) {
-      const next = appointments.find((a) => a.status === 'upcoming');
+    // 3. Diet / Food intent (checked BEFORE appointment because queries often say "डॉक्टर ने क्या खाने के लिए मना किया है?")
+    if (/(खाने|खाना|खाऊं|खाऊँ|परहेज़|परहेज|डाइट|मना|भोजन|diet|food|eat|avoid)/.test(q)) {
+      const avoids = dietItems.filter((d) => d.type === 'avoid').map((d) => d.label);
+      const recommended = dietItems.filter((d) => d.type === 'recommended').map((d) => d.label);
+      const asksAvoid = /(मना|परहेज़|परहेज|avoid|नहीं खा)/.test(q);
+      if (asksAvoid || (!recommended.length && avoids.length)) {
+        return {
+          replyText: avoids.length
+            ? `डॉक्टर के अनुसार कृपया इन चीज़ों से परहेज़ करें: ${avoids.join(', ')}।`
+            : 'अभी कोई विशेष परहेज़ दर्ज नहीं है। हल्का और संतुलित भोजन लें और पानी पीते रहें।',
+          urgency: 'normal' as const,
+          triggerEmergencySos: false,
+          callTarget: null,
+        };
+      }
+      if (recommended.length) {
+        return {
+          replyText: `आप हल्का और अच्छा भोजन लें जैसे: ${recommended.join(', ')}।${
+            avoids.length ? ` और कृपया ${avoids.join(', ')} से परहेज़ करें।` : ''
+          }`,
+          urgency: 'normal' as const,
+          triggerEmergencySos: false,
+          callTarget: null,
+        };
+      }
       return {
-        replyText: next
-          ? `आपका अगला अपॉइंटमेंट ${next.doctorName} के साथ ${next.date} को ${next.time} बजे (${next.reason}) तय है।`
-          : 'फिलहाल कोई आगामी डॉक्टर अपॉइंटमेंट दर्ज नहीं है।',
+        replyText: 'अभी कोई विशेष डाइट या परहेज़ दर्ज नहीं है। हल्का और संतुलित भोजन लें और पानी पीते रहें।',
         urgency: 'normal' as const,
         triggerEmergencySos: false,
         callTarget: null,
       };
     }
 
-    // 4. Diet / Food intent
-    if (/(खाने|परहेज़|परहेज|डाइट|मना|भोजन|diet|food|eat|avoid)/.test(q)) {
-      const avoids = dietItems.filter((d) => d.type === 'avoid').map((d) => d.label);
+    // 4. Appointment intent
+    if (/(अपॉइंटमेंट|डॉक्टर|चेकअप|मिलने|appointment|doctor)/.test(q)) {
+      const next = appointments.find((a) => a.status === 'upcoming');
+      const reasonText = next?.reason?.trim() ? ` (${next.reason.trim()})` : '';
       return {
-        replyText: avoids.length
-          ? `डॉक्टर के अनुसार कृपया इन चीज़ों से परहेज़ करें: ${avoids.join(', ')}।`
-          : 'अभी कोई विशेष परहेज़ दर्ज नहीं है। हल्का और संतुलित भोजन लें और पानी पीते रहें।',
+        replyText: next
+          ? `आपका अगला अपॉइंटमेंट ${next.doctorName} के साथ ${next.date} को ${next.time} बजे${reasonText} तय है।`
+          : 'फिलहाल कोई आगामी डॉक्टर अपॉइंटमेंट दर्ज नहीं है।',
         urgency: 'normal' as const,
         triggerEmergencySos: false,
         callTarget: null,
