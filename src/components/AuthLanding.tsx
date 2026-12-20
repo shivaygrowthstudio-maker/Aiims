@@ -17,7 +17,7 @@ export const AuthLanding: React.FC<AuthLandingProps> = ({
   authError,
 }) => {
   return (
-    <div className="space-y-14 py-6 sm:py-10">
+    <div className="space-y-14 pt-6 pb-28 sm:py-10">
       {/* Split Hero */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
         <div className="lg:col-span-6 flex flex-col justify-center space-y-6">

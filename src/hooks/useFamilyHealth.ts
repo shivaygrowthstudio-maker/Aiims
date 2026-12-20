@@ -3,6 +3,7 @@ import {
   User,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
 } from 'firebase/auth';
 import {
@@ -272,10 +273,41 @@ export function useFamilyHealth() {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'लॉगिन नहीं हो सका।';
-      if (!msg.includes('popup-closed-by-user')) {
-        setAuthError('Google साइन-इन पूरा नहीं हो सका। कृपया पुनः प्रयास करें।');
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
       }
+      if (code === 'auth/popup-blocked') {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch {
+          setAuthError('ब्राउज़र ने साइन-इन पॉपअप रोक दिया है। कृपया पॉपअप अनुमति दें और दोबारा दबाएं।');
+          return;
+        }
+      }
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        setAuthError(
+          `यह डोमेन (${host}) Firebase Authorized domains में जुड़ा नहीं है। कृपया इसे Firebase → Authentication → Settings → Authorized domains में जोड़ें।`,
+        );
+        return;
+      }
+      if (code === 'auth/network-request-failed') {
+        setAuthError('इंटरनेट कनेक्शन कमजोर है। कृपया नेटवर्क जांचकर दोबारा प्रयास करें।');
+        return;
+      }
+      const fallbackMsg = err instanceof Error ? err.message : '';
+      setAuthError(
+        code
+          ? `Google साइन-इन पूरा नहीं हो सका (${code})। कृपया पुनः प्रयास करें।`
+          : fallbackMsg
+            ? `Google साइन-इन पूरा नहीं हो सका: ${fallbackMsg}`
+            : 'Google साइन-इन पूरा नहीं हो सका। कृपया पुनः प्रयास करें।',
+      );
     }
   }, []);
 

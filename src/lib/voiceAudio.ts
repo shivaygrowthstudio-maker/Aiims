@@ -4,9 +4,35 @@ let currentUtterance: SpeechSynthesisUtterance | null = null;
 let pendingSpeakTimer: number | null = null;
 let playbackSeq = 0;
 
+const CUSTOM_VOICE_KEY = 'aiims_custom_male_voice_uri';
+
 export function getSavedVoiceChoice(): YoungVoiceId {
   if (typeof window === 'undefined') return 'Zephyr';
   return window.localStorage.getItem('sahara_young_voice') === 'Puck' ? 'Puck' : 'Zephyr';
+}
+
+export function getSavedCustomMaleVoiceURI(): string {
+  if (typeof window === 'undefined') return '';
+  return window.localStorage.getItem(CUSTOM_VOICE_KEY) || '';
+}
+
+export function saveCustomMaleVoiceURI(uri: string) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (uri) window.localStorage.setItem(CUSTOM_VOICE_KEY, uri);
+    else window.localStorage.removeItem(CUSTOM_VOICE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function listAvailableHindiVoices(): SpeechSynthesisVoice[] {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  const voices = window.speechSynthesis.getVoices();
+  return voices.filter((v) => {
+    const lang = v.lang.toLowerCase().replace('_', '-');
+    return lang === 'hi-in' || lang.startsWith('hi');
+  });
 }
 
 export function stopAllSpeech() {
@@ -42,8 +68,10 @@ interface PickedVoice {
   matchedGender: boolean;
 }
 
-const MALE_HINT = /(male|madhur|prabhat|hemant|rishi|arjun|rahul|kunal|dev|hid|hie|in-d|in-e|guy|david|mark|daniel|george|ravi)/i;
-const FEMALE_HINT = /(female|swara|kalpana|lekha|aditi|neerja|priya|kavya|hia|hic|in-c|in-a|zira|samantha|victoria)/i;
+const MALE_HINT =
+  /(male|madhur|prabhat|hemant|rishi|arjun|rahul|kunal|dev|hi-in-x-hid|hi-in-x-hie|hi-in-x-hif|hid-local|hie-local|hid-network|hie-network|hid|hie|in-d|in-e|guy|david|mark|daniel|george|ravi)/i;
+const FEMALE_HINT =
+  /(female|swara|kalpana|lekha|aditi|neerja|priya|kavya|hi-in-x-hia|hi-in-x-hic|hia-local|hic-local|hia-network|hic-network|hia|hic|in-c|in-a|zira|samantha|victoria)/i;
 
 function pickBestHindiVoice(voiceChoice: YoungVoiceId): PickedVoice {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
@@ -52,21 +80,26 @@ function pickBestHindiVoice(voiceChoice: YoungVoiceId): PickedVoice {
   const voices = window.speechSynthesis.getVoices();
   if (!voices.length) return { voice: null, matchedGender: false };
 
-  const hindiVoices = voices.filter((v) => {
-    const lang = v.lang.toLowerCase().replace('_', '-');
-    return lang === 'hi-in' || lang.startsWith('hi');
-  });
-
+  const hindiVoices = listAvailableHindiVoices();
   const wantMale = voiceChoice === 'Puck';
   const hint = wantMale ? MALE_HINT : FEMALE_HINT;
+
+  if (wantMale) {
+    const customUri = getSavedCustomMaleVoiceURI();
+    if (customUri) {
+      const saved = voices.find((v) => v.voiceURI === customUri);
+      if (saved) return { voice: saved, matchedGender: true };
+    }
+  }
 
   if (hindiVoices.length > 0) {
     const exactMatch = hindiVoices.find((v) => hint.test(`${v.name} ${v.voiceURI}`));
     if (exactMatch) return { voice: exactMatch, matchedGender: true };
 
-    // On Android Chrome, if multiple Hindi voices exist, try picking a distinct voice index for male
+    // On Android Chrome, if multiple Hindi voices exist, pick a non-female / alternate voice for male
     if (wantMale && hindiVoices.length > 1) {
-      const alt = hindiVoices.find((v) => !FEMALE_HINT.test(`${v.name} ${v.voiceURI}`)) || hindiVoices[1];
+      const alt =
+        hindiVoices.find((v) => !FEMALE_HINT.test(`${v.name} ${v.voiceURI}`)) || hindiVoices[1];
       return { voice: alt, matchedGender: true };
     }
     return { voice: hindiVoices[0], matchedGender: !wantMale && hindiVoices.length === 1 };
@@ -125,13 +158,15 @@ export async function speakHindi(
       }
 
       if (chosenVoice === 'Puck') {
-        // Distinct young male pitch & brisk friendly pace (deeper pitch shift if only female voice exists)
-        utter.pitch = matchedGender ? 0.92 : 0.72;
-        utter.rate = 1.02;
+        // Distinct young male pitch & friendly pace.
+        // Note: many Android phones only ship 1 female Hindi TTS voice and clamp subtle pitch shifts,
+        // so use a noticeably lower pitch fallback AND explain how to enable Google's free Hindi male voice pack.
+        utter.pitch = matchedGender ? 0.9 : 0.6;
+        utter.rate = matchedGender ? 1.02 : 0.98;
         callbacks?.onVoiceNote?.(
           matchedGender
             ? null
-            : 'फ़ोन में अलग हिंदी पुरुष आवाज़ नहीं मिली — युवा पुरुष टोन (कम पिच) लागू की गई है।',
+            : 'आपके फ़ोन में अभी केवल 1 हिंदी महिला आवाज़ इंस्टॉल है, इसलिए दोनों बटन महिला जैसे लग सकते हैं। फ़्री असली पुरुष आवाज़ के लिए: फ़ोन Settings → Text-to-speech output → Google (⚙️) → Install voice data → Hindi (India) में दूसरा Voice पैक डाउनलोड करें।',
         );
       } else {
         utter.pitch = 1.18;

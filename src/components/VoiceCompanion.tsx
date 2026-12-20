@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Mic,
   MicOff,
@@ -26,7 +26,10 @@ import {
   BrowserSpeechRecognition,
   YoungVoiceId,
   createHindiRecognition,
+  getSavedCustomMaleVoiceURI,
   getSavedVoiceChoice,
+  listAvailableHindiVoices,
+  saveCustomMaleVoiceURI,
   speakHindi,
   stopAllSpeech,
   unlockSpeechOutput,
@@ -100,6 +103,35 @@ export const VoiceCompanion: React.FC<VoiceCompanionProps> = ({
   const [recognitionRef, setRecognitionRef] = useState<BrowserSpeechRecognition | null>(null);
   const [voiceChoice, setVoiceChoice] = useState<YoungVoiceId>(() => getSavedVoiceChoice());
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const [hindiVoices, setHindiVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [selectedMaleVoiceURI, setSelectedMaleVoiceURI] = useState<string>(() =>
+    getSavedCustomMaleVoiceURI(),
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const syncVoices = () => setHindiVoices(listAvailableHindiVoices());
+    syncVoices();
+    window.speechSynthesis.addEventListener('voiceschanged', syncVoices);
+    return () => window.speechSynthesis.removeEventListener('voiceschanged', syncVoices);
+  }, []);
+
+  const handleMaleVoiceSelect = (uri: string) => {
+    unlockSpeechOutput();
+    setSelectedMaleVoiceURI(uri);
+    saveCustomMaleVoiceURI(uri);
+    setErrorMsg(null);
+    void speakHindi(
+      'नमस्ते जी! अब मैं इसी हिंदी पुरुष आवाज़ में बात करूँगा।',
+      {
+        onStart: () => setSpeaking(true),
+        onEnd: () => setSpeaking(false),
+        onError: (msg) => setErrorMsg(msg),
+        onVoiceNote: (note) => setVoiceNote(note),
+      },
+      'Puck',
+    );
+  };
 
   const handleVoiceChoice = (next: YoungVoiceId) => {
     unlockSpeechOutput();
@@ -353,6 +385,7 @@ export const VoiceCompanion: React.FC<VoiceCompanionProps> = ({
             onStart: () => setSpeaking(true),
             onEnd: () => setSpeaking(false),
             onError: (msg) => setErrorMsg(msg),
+            onVoiceNote: (note) => setVoiceNote(note),
           },
           voiceChoice,
         );
@@ -416,6 +449,7 @@ export const VoiceCompanion: React.FC<VoiceCompanionProps> = ({
         onStart: () => setSpeaking(true),
         onEnd: () => setSpeaking(false),
         onError: (msg) => setErrorMsg(msg),
+        onVoiceNote: (note) => setVoiceNote(note),
       },
       voiceChoice,
     );
@@ -440,6 +474,7 @@ export const VoiceCompanion: React.FC<VoiceCompanionProps> = ({
         onStart: () => setSpeaking(true),
         onEnd: () => setSpeaking(false),
         onError: (msg) => setErrorMsg(msg),
+        onVoiceNote: (note) => setVoiceNote(note),
       },
       voiceChoice,
     );
@@ -638,8 +673,29 @@ export const VoiceCompanion: React.FC<VoiceCompanionProps> = ({
         })()}
       </div>
 
+      {voiceChoice === 'Puck' && hindiVoices.length > 1 && (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 bg-[#F6F8F8] border border-slate-200 rounded-xl px-4 py-2.5 mb-4">
+          <label htmlFor="hindi-male-voice-select" className="text-xs font-semibold text-[#112224] shrink-0">
+            फ़ोन की हिंदी आवाज़ चुनें:
+          </label>
+          <select
+            id="hindi-male-voice-select"
+            value={selectedMaleVoiceURI}
+            onChange={(e) => handleMaleVoiceSelect(e.target.value)}
+            className="w-full sm:w-auto min-h-[36px] px-3 py-1 rounded-lg border border-slate-300 bg-white text-xs text-[#112224]"
+          >
+            <option value="">ऑटो (पुरुष आवाज़ खोजें)</option>
+            {hindiVoices.map((v) => (
+              <option key={v.voiceURI} value={v.voiceURI}>
+                {v.name} ({v.lang})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {voiceNote && !errorMsg && (
-        <p className="text-xs text-[#4B6063] bg-[#F6F8F8] border border-slate-200 rounded-xl px-4 py-2.5 mb-4">
+        <p className="text-xs text-[#4B6063] bg-[#F6F8F8] border border-slate-200 rounded-xl px-4 py-2.5 mb-4 leading-relaxed">
           {voiceNote}
         </p>
       )}
