@@ -20,8 +20,8 @@ import {
   FamilyProfile,
   Medication,
   SLOT_LABELS,
-  getTodayISO,
 } from '../types/health';
+import { useTodayISO } from '../hooks/useTodayISO';
 import {
   BrowserSpeechRecognition,
   YoungVoiceId,
@@ -136,7 +136,7 @@ export const VoiceCompanion: React.FC<VoiceCompanionProps> = ({
     }
   };
 
-  const today = getTodayISO();
+  const today = useTodayISO();
 
   const buildContext = () => ({
     preferredLanguage: lang === 'en' ? 'English' : 'Hindi',
@@ -297,14 +297,22 @@ export const VoiceCompanion: React.FC<VoiceCompanionProps> = ({
       let nextCallTarget: { name: string; phone: string; dial: string } | null = null;
 
       try {
-        const res = await fetch('/api/voice/ask', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            query: trimmed,
-            context: buildContext(),
-          }),
-        });
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 8000);
+        let res: Response;
+        try {
+          res = await fetch('/api/voice/ask', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              query: trimmed,
+              context: buildContext(),
+            }),
+          });
+        } finally {
+          window.clearTimeout(timeoutId);
+        }
         const contentType = res.headers.get('content-type') || '';
         if (!res.ok || !contentType.includes('application/json')) {
           throw new Error('STATIC_FALLBACK');

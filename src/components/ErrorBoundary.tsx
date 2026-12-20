@@ -20,7 +20,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error('Sahara Care ErrorBoundary:', error, info);
+    console.error('AIIMS HOSPITAL ErrorBoundary:', error, info);
   }
 
   render() {

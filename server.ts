@@ -42,7 +42,7 @@ async function startServer() {
   app.use(express.json({ limit: '12mb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'sahara-care' });
+    res.json({ ok: true, service: 'aiims-hospital' });
   });
 
   // 1. Live Hindi AI Voice Companion Q&A + Emergency Intent Trigger
@@ -224,89 +224,6 @@ async function startServer() {
     } catch (err) {
       const formatted = formatApiError(err);
       return res.status(formatted.status).json({ error: formatted.message });
-    }
-  });
-
-  // 4. Optional Real Outbound Auto-Call via Twilio Voice REST API
-  app.post('/api/call/place', async (req, res) => {
-    try {
-      const accountSid = process.env.TWILIO_ACCOUNT_SID?.trim();
-      const authToken = process.env.TWILIO_AUTH_TOKEN?.trim();
-      const fromNumber = process.env.TWILIO_PHONE_NUMBER?.trim();
-
-      if (!accountSid || !authToken || !fromNumber) {
-        return res.status(200).json({
-          configured: false,
-          initiated: false,
-          message:
-            'ऑटोमेटेड कॉलिंग (Twilio) अभी कनेक्ट नहीं है। कृपया मोबाइल पर नीचे "अभी कॉल लगाएं" बटन दबाएं, या सच्ची ऑटो-कॉल के लिए Settings > Secrets में TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN और TWILIO_PHONE_NUMBER जोड़ें।',
-        });
-      }
-
-      const { to, contactName, message } = req.body ?? {};
-      const cleanTo = typeof to === 'string' ? to.replace(/[^\d+]/g, '') : '';
-      if (!/^\+?[0-9]{10,15}$/.test(cleanTo)) {
-        return res.status(400).json({
-          configured: true,
-          initiated: false,
-          error: 'ऑटो-कॉल के लिए पूरा मोबाइल नंबर (जैसे +91XXXXXXXXXX) आवश्यक है।',
-        });
-      }
-
-      const safeName = typeof contactName === 'string' ? contactName.slice(0, 60) : 'परिवार सदस्य';
-      const sayText =
-        typeof message === 'string' && message.trim()
-          ? message.trim().slice(0, 240)
-          : `नमस्ते ${safeName} जी, यह AIIMS HOSPITAL परिवार स्वास्थ्य ऐप की ओर से महाराज जी के लिए आवश्यक कॉल है। कृपया तुरंत संपर्क करें।`;
-
-      const xmlSafe = sayText
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-      const twiml = `<Response><Say language="hi-IN">${xmlSafe}</Say></Response>`;
-
-      const bodyParams = new URLSearchParams({
-        To: cleanTo.startsWith('+') ? cleanTo : `+91${cleanTo}`,
-        From: fromNumber,
-        Twiml: twiml,
-      });
-
-      const twilioRes = await fetch(
-        `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(accountSid)}/Calls.json`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString('base64')}`,
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-          body: bodyParams.toString(),
-        },
-      );
-
-      const twilioJson = (await twilioRes.json().catch(() => ({}))) as {
-        sid?: string;
-        message?: string;
-      };
-      if (!twilioRes.ok) {
-        return res.status(twilioRes.status).json({
-          configured: true,
-          initiated: false,
-          error: twilioJson.message || 'Twilio कॉल शुरू नहीं हो सकी। नंबर और क्रेडेंशियल जांचें।',
-        });
-      }
-
-      return res.json({
-        configured: true,
-        initiated: true,
-        callSid: twilioJson.sid || '',
-        message: `${safeName} को असली ऑटो-कॉल लगाई जा रही है।`,
-      });
-    } catch (err) {
-      return res.status(500).json({
-        configured: true,
-        initiated: false,
-        error: err instanceof Error ? err.message : 'ऑटो-कॉल सेवा में त्रुटि आई।',
-      });
     }
   });
 

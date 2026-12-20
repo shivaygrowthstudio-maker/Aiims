@@ -97,7 +97,7 @@ export const GoogleAssistantGuide: React.FC<GoogleAssistantGuideProps> = ({
         <div className="space-y-1">
           <p className="text-xs font-medium text-[#0F766E] inline-flex items-center gap-1.5">
             <Mic className="w-3.5 h-3.5" />
-            100% लाइफटाइम फ्री · बिना किसी रिचार्ज या Twilio खर्च के
+            100% लाइफटाइम फ्री · बिना किसी रिचार्ज या अतिरिक्त खर्च के
           </p>
           <h2 className="text-2xl font-bold text-[#112224]">
             Google Assistant से बिना टच किए कॉल करें

@@ -32,6 +32,7 @@ import {
   getTodayISO,
   isDoseEscalated,
 } from '../types/health';
+import { useTodayISO } from '../hooks/useTodayISO';
 import { SafeImage } from './SafeImage';
 import { PrescriptionOcrPanel } from './PrescriptionOcrPanel';
 import { SosSettingsPanel } from './SosSettingsPanel';
@@ -174,7 +175,7 @@ export const CaregiverView: React.FC<CaregiverViewProps> = ({
   const [profileDraft, setProfileDraft] = useState<FamilyProfile | null>(null);
   const [profileSaved, setProfileSaved] = useState(false);
 
-  const today = getTodayISO();
+  const today = useTodayISO();
   const activeMeds = medications.filter((m) => m.active);
   const takenCount = activeMeds.filter((m) => m.takenTodayDate === today).length;
   const escalatedMeds = activeMeds.filter((m) => isDoseEscalated(m, today));

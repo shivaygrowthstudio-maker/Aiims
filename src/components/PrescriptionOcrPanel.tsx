@@ -98,14 +98,30 @@ export const PrescriptionOcrPanel: React.FC<PrescriptionOcrPanelProps> = ({
         reader.readAsDataURL(file);
       });
 
-      const res = await fetch('/api/prescription/ocr', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageBase64: base64,
-          mimeType: file.type,
-        }),
-      });
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+      let res: Response;
+      try {
+        res = await fetch('/api/prescription/ocr', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            imageBase64: base64,
+            mimeType: file.type,
+          }),
+        });
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'AI फोटो पढ़ना केवल लाइव सर्वर लिंक पर चलता है। कृपया "मैनुअली दवाई जोड़ें" से दवाइयाँ दर्ज करें या पब्लिश किया गया लाइव ऐप खोलें।',
+        );
+      }
+
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data?.error || 'AI OCR विश्लेषण पूरा नहीं हो सका।');
@@ -119,7 +135,11 @@ export const PrescriptionOcrPanel: React.FC<PrescriptionOcrPanelProps> = ({
         dietRestrictions: Array.isArray(data.dietRestrictions) ? data.dietRestrictions : [],
       });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'प्रिस्क्रिप्शन पढ़ा नहीं जा सका।');
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setErrorMsg('नेटवर्क धीमा होने से समय समाप्त हो गया। कृपया दोबारा प्रयास करें या मैनुअली जोड़ें।');
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : 'प्रिस्क्रिप्शन पढ़ा नहीं जा सका।');
+      }
     } finally {
       setAnalyzing(false);
       if (fileRef.current) fileRef.current.value = '';

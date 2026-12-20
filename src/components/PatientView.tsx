@@ -30,9 +30,9 @@ import {
   SLOT_LABELS,
   formatDateHindi,
   formatTimeDisplay,
-  getTodayISO,
   isDoseEscalated,
 } from '../types/health';
+import { useTodayISO } from '../hooks/useTodayISO';
 import { SafeImage } from './SafeImage';
 import { VoiceCompanion } from './VoiceCompanion';
 import { GoogleAssistantGuide } from './GoogleAssistantGuide';
@@ -82,7 +82,7 @@ export const PatientView: React.FC<PatientViewProps> = ({
   const [uploadingRx, setUploadingRx] = React.useState(false);
   const [uploadMsg, setUploadMsg] = React.useState<string | null>(null);
   const [uploadErr, setUploadErr] = React.useState<string | null>(null);
-  const today = getTodayISO();
+  const today = useTodayISO();
 
   const handleQuickUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -107,11 +107,25 @@ export const PatientView: React.FC<PatientViewProps> = ({
         reader.onerror = () => reject(new Error('फोटो पढ़ी नहीं जा सकी।'));
         reader.readAsDataURL(file);
       });
-      const res = await fetch('/api/prescription/ocr', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imageBase64: base64, mimeType: file.type }),
-      });
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+      let res: Response;
+      try {
+        res = await fetch('/api/prescription/ocr', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({ imageBase64: base64, mimeType: file.type }),
+        });
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'AI रिपोर्ट पढ़ना केवल लाइव सर्वर लिंक पर उपलब्ध है। कृपया केयरगिवर पैनल से मैनुअली दवाई जोड़ें।',
+        );
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data?.error || 'AI रिपोर्ट पढ़ नहीं सका।');
@@ -127,7 +141,11 @@ export const PatientView: React.FC<PatientViewProps> = ({
         'रिपोर्ट / प्रिस्क्रिप्शन सफलतापूर्वक पढ़कर Ravi Vishnoi, Yash, Anuj व Gudiya के वेरिफिकेशन के लिए भेज दिया गया है।',
       );
     } catch (err) {
-      setUploadErr(err instanceof Error ? err.message : 'अपलोड के दौरान समस्या आई।');
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setUploadErr('नेटवर्क धीमा होने से समय समाप्त हो गया। कृपया दोबारा प्रयास करें।');
+      } else {
+        setUploadErr(err instanceof Error ? err.message : 'अपलोड के दौरान समस्या आई।');
+      }
     } finally {
       setUploadingRx(false);
       if (uploadRef.current) uploadRef.current.value = '';

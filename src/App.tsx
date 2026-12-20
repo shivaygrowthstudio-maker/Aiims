@@ -10,7 +10,7 @@ import { SosModal, SosFloatingButton } from './components/SosModal';
 import { PWAInstallButton, OfflineIndicator } from './components/PWAInstallButton';
 import { AppLang, LANG_LABELS, LanguageProvider, useLanguage } from './lib/i18n';
 
-function SaharaCareShell() {
+function AiimsHospitalShell() {
   const health = useFamilyHealth();
   const { lang, setLang, t } = useLanguage();
   const [mode, setMode] = useState<AppMode>('patient');
@@ -249,7 +249,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <LanguageProvider>
-        <SaharaCareShell />
+        <AiimsHospitalShell />
       </LanguageProvider>
     </ErrorBoundary>
   );
