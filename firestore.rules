@@ -1,0 +1,418 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isFamilyOwner(familyId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/families/$(familyId)) &&
+        get(/databases/$(database)/documents/families/$(familyId)).data.ownerId == request.auth.uid;
+    }
+
+    function isFamilyMember(familyId) {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)) ||
+        isFamilyOwner(familyId)
+      );
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'shivaygrowthstudio@gmail.com';
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'familyId', 'role', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'familyId', 'role', 'updatedAt']) &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        isValidId(data.uid) &&
+        isValidString(data.displayName, 1, 100) &&
+        isValidOptionalString(data, 'email', 160) &&
+        isValidId(data.familyId) &&
+        data.role in ['owner', 'caregiver', 'patient'] &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFamily(data) {
+      return data.keys().hasAll(['ownerId', 'patientName', 'bloodGroup', 'conditions', 'allergies', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'patientName', 'patientAge', 'bloodGroup', 'conditions', 'allergies', 'address', 'emergencyContactsEncrypted', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidString(data.patientName, 1, 100) &&
+        isValidOptionalString(data, 'patientAge', 10) &&
+        isValidString(data.bloodGroup, 1, 12) &&
+        isValidString(data.conditions, 0, 300) &&
+        isValidString(data.allergies, 0, 200) &&
+        isValidOptionalString(data, 'address', 240) &&
+        isValidOptionalString(data, 'emergencyContactsEncrypted', 8000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyMember(data, memberId) {
+      return data.keys().hasAll(['uid', 'name', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'role', 'createdAt']) &&
+        data.uid == memberId &&
+        isValidId(data.uid) &&
+        isValidString(data.name, 1, 100) &&
+        data.role in ['owner', 'caregiver', 'patient'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMedication(data, familyId) {
+      return data.keys().hasAll(['familyId', 'name', 'dose', 'slot', 'time', 'foodInstruction', 'active', 'takenTodayDate', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['familyId', 'name', 'hindiLabel', 'dose', 'slot', 'time', 'foodInstruction', 'active', 'takenTodayDate', 'takenAtText', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.familyId == familyId &&
+        isValidId(data.familyId) &&
+        isValidString(data.name, 1, 120) &&
+        isValidOptionalString(data, 'hindiLabel', 160) &&
+        isValidString(data.dose, 1, 60) &&
+        data.slot in ['morning', 'afternoon', 'evening', 'night'] &&
+        isValidString(data.time, 4, 10) &&
+        data.time.matches('^[0-2][0-9]:[0-5][0-9]$') &&
+        isValidString(data.foodInstruction, 0, 120) &&
+        data.active is bool &&
+        isValidString(data.takenTodayDate, 0, 16) &&
+        isValidOptionalString(data, 'takenAtText', 32) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDoctor(data, familyId) {
+      return data.keys().hasAll(['familyId', 'name', 'specialty', 'phone', 'clinic', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['familyId', 'name', 'specialty', 'phone', 'clinic', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.familyId == familyId &&
+        isValidId(data.familyId) &&
+        isValidString(data.name, 1, 120) &&
+        isValidString(data.specialty, 1, 100) &&
+        isValidString(data.phone, 0, 30) &&
+        isValidString(data.clinic, 0, 160) &&
+        isValidOptionalString(data, 'notes', 300) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(data, familyId) {
+      return data.keys().hasAll(['familyId', 'doctorName', 'date', 'time', 'reason', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['familyId', 'doctorName', 'specialty', 'date', 'time', 'reason', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.familyId == familyId &&
+        isValidId(data.familyId) &&
+        isValidString(data.doctorName, 1, 120) &&
+        isValidOptionalString(data, 'specialty', 100) &&
+        isValidString(data.date, 8, 12) &&
+        data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        isValidString(data.time, 4, 10) &&
+        data.time.matches('^[0-2][0-9]:[0-5][0-9]$') &&
+        isValidString(data.reason, 0, 200) &&
+        data.status in ['upcoming', 'completed', 'cancelled'] &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrescription(data, familyId) {
+      return data.keys().hasAll(['familyId', 'title', 'status', 'extractedMedicines', 'dietRestrictions', 'uploadedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['familyId', 'title', 'doctorName', 'notes', 'status', 'extractedMedicines', 'dietRestrictions', 'uploadedBy', 'reviewedByName', 'createdAt', 'updatedAt']) &&
+        data.familyId == familyId &&
+        isValidId(data.familyId) &&
+        isValidString(data.title, 1, 140) &&
+        isValidOptionalString(data, 'doctorName', 120) &&
+        isValidOptionalString(data, 'notes', 500) &&
+        data.status in ['pending_verification', 'approved', 'rejected'] &&
+        data.extractedMedicines is list &&
+        data.extractedMedicines.size() <= 15 &&
+        (data.extractedMedicines.size() == 0 || data.extractedMedicines[0] is map) &&
+        data.dietRestrictions is list &&
+        data.dietRestrictions.size() <= 10 &&
+        (data.dietRestrictions.size() == 0 || data.dietRestrictions[0] is string) &&
+        isValidId(data.uploadedBy) &&
+        isValidOptionalString(data, 'reviewedByName', 100) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDietItem(data, familyId) {
+      return data.keys().hasAll(['familyId', 'label', 'type', 'todayStatus', 'statusDate', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['familyId', 'label', 'type', 'todayStatus', 'statusDate', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.familyId == familyId &&
+        isValidId(data.familyId) &&
+        isValidString(data.label, 1, 160) &&
+        data.type in ['recommended', 'avoid'] &&
+        data.todayStatus in ['pending', 'yes', 'no'] &&
+        isValidString(data.statusDate, 0, 16) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSosAlert(data, familyId) {
+      return data.keys().hasAll(['familyId', 'triggeredBy', 'triggerSource', 'status', 'locationText', 'medicalSummary', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['familyId', 'triggeredBy', 'triggerSource', 'status', 'locationText', 'mapsUrl', 'medicalSummary', 'note', 'acknowledgedByName', 'createdAt', 'updatedAt']) &&
+        data.familyId == familyId &&
+        isValidId(data.familyId) &&
+        isValidId(data.triggeredBy) &&
+        data.triggerSource in ['button', 'voice'] &&
+        data.status in ['active', 'acknowledged', 'resolved'] &&
+        isValidString(data.locationText, 1, 200) &&
+        isValidOptionalString(data, 'mapsUrl', 240) &&
+        isValidString(data.medicalSummary, 0, 300) &&
+        isValidOptionalString(data, 'note', 240) &&
+        isValidOptionalString(data, 'acknowledgedByName', 100) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 1. Private User Profiles (PII isolated)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isBootstrappedAdmin());
+      allow create: if isVerified() && isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        request.auth.uid == userId &&
+        incoming().uid == existing().uid &&
+        incoming().role == existing().role &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'familyId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 2. Family Workspace Master Document
+    match /families/{familyId} {
+      allow get: if isSignedIn() && isValidId(familyId) && (
+        existing().ownerId == request.auth.uid ||
+        exists(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)) ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isVerified() && isValidId(familyId) &&
+        isValidFamily(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(familyId) &&
+        isValidFamily(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().ownerId == request.auth.uid || isBootstrappedAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['patientName', 'patientAge', 'bloodGroup', 'conditions', 'allergies', 'address', 'emergencyContactsEncrypted', 'updatedAt']);
+      allow delete: if false;
+
+      // Members subcollection
+      match /members/{memberId} {
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(memberId) && (
+          memberId == request.auth.uid || isFamilyOwner(familyId) || isBootstrappedAdmin()
+        );
+        allow list: if isSignedIn() && (isFamilyMember(familyId) || isBootstrappedAdmin()) && resource.data.uid is string;
+        allow create: if isVerified() && isValidId(familyId) && isValidId(memberId) &&
+          isValidFamilyMember(incoming(), memberId) &&
+          incoming().createdAt == request.time &&
+          (
+            (memberId == request.auth.uid && incoming().role == 'owner' && isFamilyOwner(familyId)) ||
+            isBootstrappedAdmin()
+          );
+        allow update: if isVerified() && isValidId(familyId) && isValidId(memberId) &&
+          isValidFamilyMember(incoming(), memberId) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          (isFamilyOwner(familyId) || isBootstrappedAdmin()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role']);
+        allow delete: if isVerified() && isValidId(familyId) && isValidId(memberId) &&
+          (isFamilyOwner(familyId) || isBootstrappedAdmin()) &&
+          memberId != request.auth.uid;
+      }
+
+      // Medications subcollection
+      match /medications/{medicationId} {
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(medicationId) && (isFamilyMember(familyId) || isBootstrappedAdmin());
+        allow list: if isSignedIn() && (isFamilyMember(familyId) || isBootstrappedAdmin()) && resource.data.familyId == familyId;
+        allow create: if isVerified() && isValidId(familyId) && isValidId(medicationId) &&
+          isValidMedication(incoming(), familyId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isFamilyMember(familyId) || isBootstrappedAdmin());
+        allow update: if isVerified() && isValidId(familyId) && isValidId(medicationId) &&
+          isValidMedication(incoming(), familyId) &&
+          incoming().familyId == existing().familyId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isFamilyMember(familyId) || isBootstrappedAdmin()) &&
+          (
+            // Action: Mark taken or undo for today
+            incoming().diff(existing()).affectedKeys().hasOnly(['takenTodayDate', 'takenAtText', 'updatedAt']) ||
+            // Action: Edit medication details
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'hindiLabel', 'dose', 'slot', 'time', 'foodInstruction', 'active', 'updatedAt'])
+          );
+        allow delete: if isVerified() && isValidId(familyId) && isValidId(medicationId) &&
+          (isFamilyOwner(familyId) || isBootstrappedAdmin());
+      }
+
+      // Doctors subcollection
+      match /doctors/{doctorId} {
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(doctorId) && (isFamilyMember(familyId) || isBootstrappedAdmin());
+        allow list: if isSignedIn() && (isFamilyMember(familyId) || isBootstrappedAdmin()) && resource.data.familyId == familyId;
+        allow create: if isVerified() && isValidId(familyId) && isValidId(doctorId) &&
+          isValidDoctor(incoming(), familyId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isFamilyMember(familyId) || isBootstrappedAdmin());
+        allow update: if isVerified() && isValidId(familyId) && isValidId(doctorId) &&
+          isValidDoctor(incoming(), familyId) &&
+          incoming().familyId == existing().familyId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isFamilyMember(familyId) || isBootstrappedAdmin()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'specialty', 'phone', 'clinic', 'notes', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(familyId) && isValidId(doctorId) &&
+          (isFamilyOwner(familyId) || isBootstrappedAdmin());
+      }
+
+      // Appointments subcollection
+      match /appointments/{appointmentId} {
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(appointmentId) && (isFamilyMember(familyId) || isBootstrappedAdmin());
+        allow list: if isSignedIn() && (isFamilyMember(familyId) || isBootstrappedAdmin()) && resource.data.familyId == familyId;
+        allow create: if isVerified() && isValidId(familyId) && isValidId(appointmentId) &&
+          isValidAppointment(incoming(), familyId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isFamilyMember(familyId) || isBootstrappedAdmin());
+        allow update: if isVerified() && isValidId(familyId) && isValidId(appointmentId) &&
+          isValidAppointment(incoming(), familyId) &&
+          incoming().familyId == existing().familyId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isFamilyMember(familyId) || isBootstrappedAdmin()) &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['doctorName', 'specialty', 'date', 'time', 'reason', 'status', 'updatedAt'])
+          );
+        allow delete: if isVerified() && isValidId(familyId) && isValidId(appointmentId) &&
+          (isFamilyOwner(familyId) || isBootstrappedAdmin());
+      }
+
+      // Prescriptions OCR queue subcollection
+      match /prescriptions/{prescriptionId} {
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(prescriptionId) && (isFamilyMember(familyId) || isBootstrappedAdmin());
+        allow list: if isSignedIn() && (isFamilyMember(familyId) || isBootstrappedAdmin()) && resource.data.familyId == familyId;
+        allow create: if isVerified() && isValidId(familyId) && isValidId(prescriptionId) &&
+          isValidPrescription(incoming(), familyId) &&
+          incoming().uploadedBy == request.auth.uid &&
+          incoming().status == 'pending_verification' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isFamilyMember(familyId) || isBootstrappedAdmin());
+        allow update: if isVerified() && isValidId(familyId) && isValidId(prescriptionId) &&
+          isValidPrescription(incoming(), familyId) &&
+          incoming().familyId == existing().familyId &&
+          incoming().uploadedBy == existing().uploadedBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isBootstrappedAdmin() ||
+            (
+              existing().status == 'pending_verification' &&
+              (isFamilyMember(familyId)) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedByName', 'extractedMedicines', 'dietRestrictions', 'notes', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerified() && isValidId(familyId) && isValidId(prescriptionId) &&
+          (isFamilyOwner(familyId) || isBootstrappedAdmin());
+      }
+
+      // Diet Items subcollection
+      match /dietItems/{dietItemId} {
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(dietItemId) && (isFamilyMember(familyId) || isBootstrappedAdmin());
+        allow list: if isSignedIn() && (isFamilyMember(familyId) || isBootstrappedAdmin()) && resource.data.familyId == familyId;
+        allow create: if isVerified() && isValidId(familyId) && isValidId(dietItemId) &&
+          isValidDietItem(incoming(), familyId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isFamilyMember(familyId) || isBootstrappedAdmin());
+        allow update: if isVerified() && isValidId(familyId) && isValidId(dietItemId) &&
+          isValidDietItem(incoming(), familyId) &&
+          incoming().familyId == existing().familyId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isFamilyMember(familyId) || isBootstrappedAdmin()) &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['todayStatus', 'statusDate', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['label', 'type', 'updatedAt'])
+          );
+        allow delete: if isVerified() && isValidId(familyId) && isValidId(dietItemId) &&
+          (isFamilyOwner(familyId) || isBootstrappedAdmin());
+      }
+
+      // Emergency SOS Alerts subcollection
+      match /sosAlerts/{alertId} {
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(alertId) && (isFamilyMember(familyId) || isBootstrappedAdmin());
+        allow list: if isSignedIn() && (isFamilyMember(familyId) || isBootstrappedAdmin()) && resource.data.familyId == familyId;
+        allow create: if isVerified() && isValidId(familyId) && isValidId(alertId) &&
+          isValidSosAlert(incoming(), familyId) &&
+          incoming().triggeredBy == request.auth.uid &&
+          incoming().status == 'active' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isFamilyMember(familyId) || isBootstrappedAdmin());
+        allow update: if isVerified() && isValidId(familyId) && isValidId(alertId) &&
+          isValidSosAlert(incoming(), familyId) &&
+          incoming().familyId == existing().familyId &&
+          incoming().triggeredBy == existing().triggeredBy &&
+          incoming().triggerSource == existing().triggerSource &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isBootstrappedAdmin() ||
+            (
+              existing().status != 'resolved' &&
+              isFamilyMember(familyId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acknowledgedByName', 'note', 'updatedAt'])
+            )
+          );
+        allow delete: if false;
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Sahara Care — Family Health & SOS",
+  "description": "Zero-typing, voice-first Hindi healthcare app for elderly parents with One-Touch Emergency SOS, Live AI Voice Companion, AI Prescription OCR, medication escalation alerts, and caregiver coordination for Ravi Vishnoi, Yash, and Gudiya.",
+  "requestFramePermissions": ["microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,466 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private user profile linking the authenticated user to their family workspace.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "familyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "caregiver", "patient"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "familyId", "role", "updatedAt"]
+    },
+    "Family": {
+      "title": "Family Health Workspace",
+      "description": "Master record for a patient and their caregiver team (Ravi Vishnoi, Yash, Gudiya) plus emergency contacts.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "patientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "patientAge": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "bloodGroup": {
+          "type": "string",
+          "maxLength": 12
+        },
+        "conditions": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "allergies": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "emergencyContactsEncrypted": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "patientName", "bloodGroup", "conditions", "allergies", "createdAt", "updatedAt"]
+    },
+    "FamilyMember": {
+      "title": "Family Member",
+      "description": "Authorized caregiver or patient member linked to a family workspace.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "caregiver", "patient"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "role", "createdAt"]
+    },
+    "Medication": {
+      "title": "Medication",
+      "description": "Active medication schedule for the patient with daily completion status.",
+      "type": "object",
+      "properties": {
+        "familyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "hindiLabel": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "dose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "slot": {
+          "type": "string",
+          "enum": ["morning", "afternoon", "evening", "night"]
+        },
+        "time": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 10,
+          "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+        },
+        "foodInstruction": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "takenTodayDate": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "takenAtText": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["familyId", "name", "dose", "slot", "time", "foodInstruction", "active", "takenTodayDate", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Doctor": {
+      "title": "Doctor",
+      "description": "Doctor directory entry.",
+      "type": "object",
+      "properties": {
+        "familyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "specialty": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "clinic": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["familyId", "name", "specialty", "phone", "clinic", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Scheduled doctor visit and reminder.",
+      "type": "object",
+      "properties": {
+        "familyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "doctorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "specialty": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "date": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 12,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "time": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 10,
+          "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": ["upcoming", "completed", "cancelled"]
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["familyId", "doctorName", "date", "time", "reason", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Prescription": {
+      "title": "Prescription OCR Record",
+      "description": "AI-extracted prescription or medical report awaiting caregiver verification before activation.",
+      "type": "object",
+      "properties": {
+        "familyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "doctorName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending_verification", "approved", "rejected"]
+        },
+        "extractedMedicines": {
+          "type": "array"
+        },
+        "dietRestrictions": {
+          "type": "array"
+        },
+        "uploadedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "reviewedByName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["familyId", "title", "status", "extractedMedicines", "dietRestrictions", "uploadedBy", "createdAt", "updatedAt"]
+    },
+    "DietItem": {
+      "title": "Diet Tracking Item",
+      "description": "Daily yes/no diet recommendation or restriction.",
+      "type": "object",
+      "properties": {
+        "familyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "type": {
+          "type": "string",
+          "enum": ["recommended", "avoid"]
+        },
+        "todayStatus": {
+          "type": "string",
+          "enum": ["pending", "yes", "no"]
+        },
+        "statusDate": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["familyId", "label", "type", "todayStatus", "statusDate", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SosAlert": {
+      "title": "Emergency SOS Alert",
+      "description": "High-priority SOS alert triggered by 1-tap button or voice command with GPS location.",
+      "type": "object",
+      "properties": {
+        "familyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "triggeredBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "triggerSource": {
+          "type": "string",
+          "enum": ["button", "voice"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "acknowledged", "resolved"]
+        },
+        "locationText": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "mapsUrl": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "medicalSummary": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "acknowledgedByName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["familyId", "triggeredBy", "triggerSource", "status", "locationText", "medicalSummary", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private user profile isolated to each authenticated user."
+    },
+    "/families/{familyId}": {
+      "schema": { "$ref": "Family" },
+      "description": "Family health workspace containing patient profile and emergency summary."
+    },
+    "/families/{familyId}/members/{memberId}": {
+      "schema": { "$ref": "FamilyMember" },
+      "description": "Authorized family members and caregivers (Ravi Vishnoi, Yash, Gudiya)."
+    },
+    "/families/{familyId}/medications/{medicationId}": {
+      "schema": { "$ref": "Medication" },
+      "description": "Daily medication schedule and completion state."
+    },
+    "/families/{familyId}/doctors/{doctorId}": {
+      "schema": { "$ref": "Doctor" },
+      "description": "Directory of doctors treating the patient."
+    },
+    "/families/{familyId}/appointments/{appointmentId}": {
+      "schema": { "$ref": "Appointment" },
+      "description": "Upcoming and completed doctor appointments."
+    },
+    "/families/{familyId}/prescriptions/{prescriptionId}": {
+      "schema": { "$ref": "Prescription" },
+      "description": "AI OCR parsed prescriptions waiting for caregiver approval."
+    },
+    "/families/{familyId}/dietItems/{dietItemId}": {
+      "schema": { "$ref": "DietItem" },
+      "description": "Daily yes/no diet guidelines and restrictions."
+    },
+    "/families/{familyId}/sosAlerts/{alertId}": {
+      "schema": { "$ref": "SosAlert" },
+      "description": "Live emergency SOS triggers and GPS location records."
+    }
+  }
+}
