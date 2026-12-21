@@ -36,7 +36,7 @@ export function buildGoogleCalendarUrl(appt: Appointment, patientName?: string):
 }
 
 export function downloadAppointmentIcs(appt: Appointment, patientName?: string): void {
-  const uid = `sahara-care-${appt.id}@saharacare.local`;
+  const uid = `aiims-hospital-${appt.id}@aiims-care.local`;
   const dtStamp = toIcsTimestamp(
     new Date().toISOString().slice(0, 10),
     new Date().toTimeString().slice(0, 5),

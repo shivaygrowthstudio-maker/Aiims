@@ -130,6 +130,15 @@ export const SosModal: React.FC<SosModalProps> = ({
       });
   }, [open, phase, triggerSource, locationText, mapsUrl, onConfirmTrigger]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
@@ -330,10 +339,22 @@ export const SosFloatingButton: React.FC<SosButtonProps> = ({ onTrigger }) => {
   const { t } = useLanguage();
   const [holding, setHolding] = useState(false);
   const timerRef = useRef<number | null>(null);
+  const triggeredByHoldRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
 
   const startHold = () => {
+    triggeredByHoldRef.current = false;
     setHolding(true);
     timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      triggeredByHoldRef.current = true;
       setHolding(false);
       onTrigger();
     }, 1800);
@@ -347,10 +368,18 @@ export const SosFloatingButton: React.FC<SosButtonProps> = ({ onTrigger }) => {
     }
   };
 
+  const handleClick = () => {
+    if (triggeredByHoldRef.current) {
+      triggeredByHoldRef.current = false;
+      return;
+    }
+    onTrigger();
+  };
+
   return (
     <button
       type="button"
-      onClick={onTrigger}
+      onClick={handleClick}
       onPointerDown={startHold}
       onPointerUp={cancelHold}
       onPointerLeave={cancelHold}

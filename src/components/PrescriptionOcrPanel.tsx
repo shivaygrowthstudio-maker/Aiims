@@ -18,6 +18,7 @@ import {
   SLOT_LABELS,
 } from '../types/health';
 import { useLanguage } from '../lib/i18n';
+import { compressImageForOcr } from '../lib/compressImage';
 
 interface PrescriptionOcrPanelProps {
   prescriptions: Prescription[];
@@ -84,22 +85,17 @@ export const PrescriptionOcrPanel: React.FC<PrescriptionOcrPanelProps> = ({
       setErrorMsg('कृपया केवल JPG, PNG, या WebP फोटो अपलोड करें।');
       return;
     }
-    if (file.size > 6 * 1024 * 1024) {
-      setErrorMsg('फ़ाइल का आकार 6MB से कम होना चाहिए।');
+    if (file.size > 12 * 1024 * 1024) {
+      setErrorMsg('फ़ाइल का आकार 12MB से कम होना चाहिए।');
       return;
     }
 
     setAnalyzing(true);
     try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('फोटो पढ़ी नहीं जा सकी।'));
-        reader.readAsDataURL(file);
-      });
+      const { dataUrl: base64, mimeType } = await compressImageForOcr(file);
 
       const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+      const timeoutId = window.setTimeout(() => controller.abort(), 60000);
       let res: Response;
       try {
         res = await fetch('/api/prescription/ocr', {
@@ -108,7 +104,7 @@ export const PrescriptionOcrPanel: React.FC<PrescriptionOcrPanelProps> = ({
           signal: controller.signal,
           body: JSON.stringify({
             imageBase64: base64,
-            mimeType: file.type,
+            mimeType,
           }),
         });
       } finally {
@@ -323,7 +319,7 @@ export const PrescriptionOcrPanel: React.FC<PrescriptionOcrPanelProps> = ({
                 : 'रिपोर्ट या प्रिस्क्रिप्शन फोटो यहाँ छोड़ें या क्लिक करके चुनें'}
             </p>
             <p className="text-xs text-[#4B6063] mt-1">
-              JPG, PNG, या WebP (अधिकतम 6MB) · सुरक्षित AI OCR विश्लेषण
+              JPG, PNG, या WebP (अधिकतम 12MB · ऑटो-साइज़) · सुरक्षित AI OCR विश्लेषण
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-3">
               <button

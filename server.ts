@@ -12,23 +12,50 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-});
+function getGeminiApiKey(): string {
+  return (process.env.GEMINI_API_KEY || '').trim();
+}
+
+function getAiClient(): GoogleGenAI {
+  return new GoogleGenAI({
+    apiKey: getGeminiApiKey(),
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+}
+
+function parseJsonSafe<T>(raw: string): T {
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  return JSON.parse(cleaned) as T;
+}
 
 function formatApiError(err: unknown): { status: number; message: string } {
   const msg = err instanceof Error ? err.message : String(err);
   if (msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED') || msg.includes('403')) {
     return {
       status: 403,
-      message: 'कृपया Settings > Secrets में अपना GEMINI_API_KEY जांचें। (API key check required)',
+      message: 'GEMINI_API_KEY अमान्य है या अनुमति नहीं है। कृपया सर्वर Environment में सही key जांचें।',
     };
   }
   if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('429')) {
     return {
       status: 429,
       message: 'AI कोटा अभी पूरा हो गया है। कृपया थोड़ी देर बाद दोबारा कोशिश करें।',
+    };
+  }
+  if (msg.includes('NOT_FOUND') || msg.includes('404')) {
+    return {
+      status: 502,
+      message: 'चयनित AI मॉडल इस API key पर उपलब्ध नहीं है। कृपया थोड़ी देर बाद प्रयास करें।',
+    };
+  }
+  if (msg.includes('fetch failed') || msg.includes('ETIMEDOUT') || msg.includes('ECONNRESET')) {
+    return {
+      status: 504,
+      message: 'AI सेवा से संपर्क में समय लग रहा है। कृपया दोबारा प्रयास करें।',
     };
   }
   return {
@@ -42,15 +69,19 @@ async function startServer() {
   app.use(express.json({ limit: '12mb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'aiims-hospital' });
+    res.json({
+      ok: true,
+      service: 'aiims-hospital',
+      aiConfigured: Boolean(getGeminiApiKey()),
+    });
   });
 
   // 1. Live Hindi AI Voice Companion Q&A + Emergency Intent Trigger
   app.post('/api/voice/ask', async (req, res) => {
     try {
-      if (!process.env.GEMINI_API_KEY) {
+      if (!getGeminiApiKey()) {
         return res.status(503).json({
-          error: 'GEMINI_API_KEY कॉन्फ़िगर नहीं है। कृपया Settings > Secrets में जांचें।',
+          error: 'GEMINI_API_KEY कॉन्फ़िगर नहीं है। कृपया सर्वर Environment में जोड़कर री-डिप्लॉय करें।',
         });
       }
 
@@ -61,7 +92,7 @@ async function startServer() {
 
       const safeContext = context && typeof context === 'object' ? JSON.stringify(context).slice(0, 6000) : '{}';
 
-      const interaction = await ai.interactions.create({
+      const interaction = await getAiClient().interactions.create({
         model: 'gemini-helium',
         store: false,
         generation_config: {
@@ -118,7 +149,7 @@ async function startServer() {
       if (!raw) {
         return res.status(502).json({ error: 'वॉइस असिस्टेंट से उत्तर नहीं मिला।' });
       }
-      const parsed = JSON.parse(raw);
+      const parsed = parseJsonSafe<Record<string, unknown>>(raw);
       return res.json(parsed);
     } catch (err) {
       const formatted = formatApiError(err);
@@ -129,9 +160,9 @@ async function startServer() {
   // 2. Smart Prescription & Medical Report AI OCR
   app.post('/api/prescription/ocr', async (req, res) => {
     try {
-      if (!process.env.GEMINI_API_KEY) {
+      if (!getGeminiApiKey()) {
         return res.status(503).json({
-          error: 'GEMINI_API_KEY कॉन्फ़िगर नहीं है।',
+          error: 'GEMINI_API_KEY कॉन्फ़िगर नहीं है। कृपया सर्वर Environment में जोड़कर री-डिप्लॉय करें।',
         });
       }
 
@@ -150,9 +181,12 @@ async function startServer() {
 
       const cleanBase64 = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
 
-      const interaction = await ai.interactions.create({
+      const interaction = await getAiClient().interactions.create({
         model: 'gemini-helium',
         store: false,
+        generation_config: {
+          thinking_level: 'minimal',
+        },
         system_instruction: [
           'आप एक सावधान मेडिकल प्रिस्क्रिप्शन OCR सहायक हैं।',
           'फोटो में लिखी दवाइयों के नाम, डोज़, खाने का समय (morning/afternoon/evening/night), भोजन निर्देश (हिंदी में, जैसे नाश्ते के बाद), डॉक्टर का नाम, और खाने-पीने के परहेज़ निकालें।',
@@ -209,7 +243,13 @@ async function startServer() {
       if (!raw) {
         return res.status(502).json({ error: 'प्रिस्क्रिप्शन पढ़ा नहीं जा सका। कृपया साफ़ फोटो लें।' });
       }
-      const parsed = JSON.parse(raw);
+      const parsed = parseJsonSafe<{
+        title?: unknown;
+        doctorName?: unknown;
+        notes?: unknown;
+        extractedMedicines?: unknown;
+        dietRestrictions?: unknown;
+      }>(raw);
       return res.json({
         title: String(parsed.title || 'नया प्रिस्क्रिप्शन').slice(0, 140),
         doctorName: String(parsed.doctorName || '').slice(0, 120),

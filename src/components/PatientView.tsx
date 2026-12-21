@@ -37,6 +37,7 @@ import { SafeImage } from './SafeImage';
 import { VoiceCompanion } from './VoiceCompanion';
 import { GoogleAssistantGuide } from './GoogleAssistantGuide';
 import { speakHindi } from '../lib/voiceAudio';
+import { compressImageForOcr } from '../lib/compressImage';
 
 interface PatientViewProps {
   familyProfile: FamilyProfile | null;
@@ -94,28 +95,23 @@ export const PatientView: React.FC<PatientViewProps> = ({
       setUploadErr('कृपया केवल JPG, PNG या WebP फोटो चुनें।');
       return;
     }
-    if (file.size > 6 * 1024 * 1024) {
-      setUploadErr('फोटो का आकार 6MB से कम रखें।');
+    if (file.size > 12 * 1024 * 1024) {
+      setUploadErr('फोटो का आकार 12MB से कम रखें।');
       return;
     }
 
     setUploadingRx(true);
     try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('फोटो पढ़ी नहीं जा सकी।'));
-        reader.readAsDataURL(file);
-      });
+      const { dataUrl: base64, mimeType } = await compressImageForOcr(file);
       const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+      const timeoutId = window.setTimeout(() => controller.abort(), 60000);
       let res: Response;
       try {
         res = await fetch('/api/prescription/ocr', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
-          body: JSON.stringify({ imageBase64: base64, mimeType: file.type }),
+          body: JSON.stringify({ imageBase64: base64, mimeType }),
         });
       } finally {
         window.clearTimeout(timeoutId);
