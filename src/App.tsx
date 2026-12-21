@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LogOut, Loader2, Languages } from 'lucide-react';
+import { Bot, LogOut, Loader2, Languages } from 'lucide-react';
 import { useFamilyHealth } from './hooks/useFamilyHealth';
 import { AppMode } from './types/health';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -7,8 +7,10 @@ import { AuthLanding } from './components/AuthLanding';
 import { PatientView } from './components/PatientView';
 import { CaregiverTab, CaregiverView } from './components/CaregiverView';
 import { SosModal, SosFloatingButton } from './components/SosModal';
+import { HindiAiAgent } from './components/HindiAiAgent';
 import { PWAInstallButton, OfflineIndicator } from './components/PWAInstallButton';
 import { AppLang, LANG_LABELS, LanguageProvider, useLanguage } from './lib/i18n';
+import { unlockSpeechOutput } from './lib/voiceAudio';
 
 function AiimsHospitalShell() {
   const health = useFamilyHealth();
@@ -17,6 +19,7 @@ function AiimsHospitalShell() {
   const [caregiverTab, setCaregiverTab] = useState<CaregiverTab>('overview');
   const [sosOpen, setSosOpen] = useState(false);
   const [sosSource, setSosSource] = useState<'button' | 'voice'>('button');
+  const [agentOpen, setAgentOpen] = useState(false);
 
   const openCaregiverOcr = () => {
     setCaregiverTab('ocr');
@@ -130,26 +133,43 @@ function AiimsHospitalShell() {
             <div />
           )}
 
-          <div
-            className="inline-flex items-center gap-1 p-1 bg-[#EEF2F2] rounded-xl"
-            role="group"
-            aria-label={t('languageLabel')}
-          >
-            <Languages className="w-4 h-4 text-[#4B6063] ml-2 mr-1 shrink-0" />
-            {(['hi', 'en'] as AppLang[]).map((code) => (
+          <div className="flex flex-wrap items-center gap-2">
+            {health.user && health.familyId && (
               <button
-                key={code}
                 type="button"
-                onClick={() => setLang(code)}
-                className={`min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors ${
-                  lang === code
-                    ? 'bg-white text-[#0F766E] shadow-sm'
-                    : 'text-[#4B6063] hover:text-[#112224]'
-                }`}
+                onClick={() => {
+                  unlockSpeechOutput();
+                  setAgentOpen(true);
+                }}
+                aria-label="हिंदी AI एजेंट खोलें"
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap shrink-0 shadow-sm transition-colors"
               >
-                {LANG_LABELS[code]}
+                <Bot className="w-4 h-4 shrink-0" />
+                AI एजेंट
               </button>
-            ))}
+            )}
+
+            <div
+              className="inline-flex items-center gap-1 p-1 bg-[#EEF2F2] rounded-xl"
+              role="group"
+              aria-label={t('languageLabel')}
+            >
+              <Languages className="w-4 h-4 text-[#4B6063] ml-2 mr-1 shrink-0" />
+              {(['hi', 'en'] as AppLang[]).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLang(code)}
+                  className={`min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors ${
+                    lang === code
+                      ? 'bg-white text-[#0F766E] shadow-sm'
+                      : 'text-[#4B6063] hover:text-[#112224]'
+                  }`}
+                >
+                  {LANG_LABELS[code]}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -221,6 +241,25 @@ function AiimsHospitalShell() {
           <span>{t('encryptedNote')}</span>
         </div>
       </footer>
+
+      {/* Controlled Hindi Gemini AI Agent Drawer (opened from top toolbar AI एजेंट button) */}
+      {health.user && health.familyId && (
+        <HindiAiAgent
+          open={agentOpen}
+          onOpenChange={setAgentOpen}
+          familyProfile={health.familyProfile}
+          medications={health.medications}
+          doctors={health.doctors}
+          appointments={health.appointments}
+          dietItems={health.dietItems}
+          emergencyContacts={health.emergencyContacts}
+          onToggleMedication={health.toggleMedicationTaken}
+          onAddMedication={health.addMedication}
+          onAddAppointment={health.addAppointment}
+          onAddDietItem={health.addDietItem}
+          onTriggerSos={() => openSos('voice')}
+        />
+      )}
 
       {/* Always-Visible Floating SOS Emergency Button (68dp+, bottom-right, aria-label="आपातकालीन मदद") */}
       <SosFloatingButton onTrigger={() => openSos('button')} />
