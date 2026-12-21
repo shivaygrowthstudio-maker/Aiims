@@ -23,6 +23,7 @@ export default defineConfig(() => {
           name: 'AIIMS HOSPITAL — Family Health & SOS',
           short_name: 'AIIMS Care',
           description: 'Zero-typing, voice-first Hindi family healthcare app with SOS safety, medication reminders, and prescription OCR.',
+          lang: 'hi',
           theme_color: '#0F766E',
           background_color: '#F6F8F8',
           display: 'standalone',
