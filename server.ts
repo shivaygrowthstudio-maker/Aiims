@@ -23,6 +23,35 @@ function getAiClient(): GoogleGenAI {
   });
 }
 
+const TEXT_OCR_MODELS = ['gemini-helium', 'gemini-3.5-flash-lite'] as const;
+
+function isFallbackEligibleError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes('RESOURCE_EXHAUSTED') ||
+    msg.includes('429') ||
+    msg.includes('NOT_FOUND') ||
+    msg.includes('404')
+  );
+}
+
+async function runWithModelFallback<T>(
+  runner: (model: (typeof TEXT_OCR_MODELS)[number]) => Promise<T>,
+): Promise<T> {
+  let lastErr: unknown;
+  for (let i = 0; i < TEXT_OCR_MODELS.length; i += 1) {
+    const model = TEXT_OCR_MODELS[i];
+    try {
+      return await runner(model);
+    } catch (err) {
+      lastErr = err;
+      const canRetry = i < TEXT_OCR_MODELS.length - 1 && isFallbackEligibleError(err);
+      if (!canRetry) throw err;
+    }
+  }
+  throw lastErr;
+}
+
 function parseJsonSafe<T>(raw: string): T {
   const cleaned = raw
     .trim()
@@ -92,12 +121,13 @@ async function startServer() {
 
       const safeContext = context && typeof context === 'object' ? JSON.stringify(context).slice(0, 6000) : '{}';
 
-      const interaction = await getAiClient().interactions.create({
-        model: 'gemini-helium',
-        store: false,
-        generation_config: {
-          thinking_level: 'minimal',
-        },
+      const interaction = await runWithModelFallback((model) =>
+        getAiClient().interactions.create({
+          model,
+          store: false,
+          generation_config: {
+            thinking_level: 'minimal',
+          },
         system_instruction: [
           'आप "AIIMS HOSPITAL" परिवार स्वास्थ्य ऐप के युवा, मिलनसार, आदरपूर्ण हिंदी वॉइस असिस्टेंट हैं जो महाराज जी से बात कर रहे हैं।',
           'हमेशा सरल, साफ़, ताज़गी भरी हिंदी (देवनागरी) में बहुत छोटा जवाब दें (अधिकतम 1-2 छोटे वाक्य) ताकि तुरंत बोलकर सुनाया जा सके।',
@@ -143,7 +173,8 @@ async function startServer() {
             required: ['replyText', 'triggerEmergencySos', 'urgency', 'suggestedAction', 'callTarget'],
           },
         },
-      });
+        }),
+      );
 
       const raw = interaction.output_text?.trim();
       if (!raw) {
@@ -181,12 +212,13 @@ async function startServer() {
 
       const cleanBase64 = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
 
-      const interaction = await getAiClient().interactions.create({
-        model: 'gemini-helium',
-        store: false,
-        generation_config: {
-          thinking_level: 'minimal',
-        },
+      const interaction = await runWithModelFallback((model) =>
+        getAiClient().interactions.create({
+          model,
+          store: false,
+          generation_config: {
+            thinking_level: 'minimal',
+          },
         system_instruction: [
           'आप एक सावधान मेडिकल प्रिस्क्रिप्शन OCR सहायक हैं।',
           'फोटो में लिखी दवाइयों के नाम, डोज़, खाने का समय (morning/afternoon/evening/night), भोजन निर्देश (हिंदी में, जैसे नाश्ते के बाद), डॉक्टर का नाम, और खाने-पीने के परहेज़ निकालें।',
@@ -237,7 +269,8 @@ async function startServer() {
             required: ['title', 'doctorName', 'notes', 'extractedMedicines', 'dietRestrictions'],
           },
         },
-      });
+        }),
+      );
 
       const raw = interaction.output_text?.trim();
       if (!raw) {
